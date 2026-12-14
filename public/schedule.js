@@ -47,8 +47,12 @@ export function matches(task, s) {
   return false;
 }
 
+// Récurrence « N jours/semaines après la dernière fois » : intervalle en jours.
+export const afterDays = (r) => r.every * (r.unit === 'weeks' ? 7 : 1);
+
 // Première occurrence strictement après la date "after".
 export function nextOccurrence(task, after) {
+  if (task.recurrence && task.recurrence.kind === 'after') return addDays(after, afterDays(task.recurrence));
   let s = addDays(after < task.startDate ? addDays(task.startDate, -1) : after, 1);
   for (let i = 0; i < 2000; i++, s = addDays(s, 1)) if (matches(task, s)) return s;
   return null;
@@ -56,11 +60,16 @@ export function nextOccurrence(task, after) {
 
 // Première occurrence à partir de la date de début (incluse).
 export function firstOccurrence(task) {
-  return task.type === 'once' ? task.startDate : nextOccurrence(task, addDays(task.startDate, -1));
+  if (task.type === 'once' || task.recurrence.kind === 'after') return task.startDate;
+  return nextOccurrence(task, addDays(task.startDate, -1));
 }
 
 // Liste des occurrences d'une tâche entre from et to (inclus), avec la personne assignée.
 // L'échéance en cours (nextDue) est toujours incluse si elle tombe avant "to", même si elle est en retard.
+// Personne en charge de l'échéance en cours (tient compte de « Je la prends »).
+export const currentAssignee = (task) =>
+  (task.takenBy && task.takenBy.date === task.nextDue ? task.takenBy.who : task.assignee);
+
 export function occurrences(task, from, to) {
   if (task.done || !task.nextDue) return [];
   const out = [];
@@ -68,7 +77,7 @@ export function occurrences(task, from, to) {
   let who = task.assignee;
   let first = true;
   while (date && date <= to) {
-    if (first || date >= from) out.push({ task, date, assignee: who, current: first });
+    if (first || date >= from) out.push({ task, date, assignee: first ? currentAssignee(task) : who, current: first });
     if (task.type === 'once') break;
     date = nextOccurrence(task, date);
     if (task.alternate) who = otherPerson(who);
@@ -80,28 +89,41 @@ export function occurrences(task, from, to) {
 // Calcule le nouvel état d'une tâche après l'avoir marquée comme faite.
 export function completeTask(task, today, by) {
   const undo = { nextDue: task.nextDue, assignee: task.assignee, done: !!task.done, lastDone: task.lastDone || null };
-  const lastDone = { date: today, by, title: task.title, undo };
-  if (task.type === 'once') return { ...task, done: true, lastDone };
-  const base = task.nextDue > today ? task.nextDue : today;
+  const undo2 = { ...undo, takenBy: task.takenBy || null };
+  const lastDone = { date: today, by, title: task.title, undo: undo2 };
+  if (task.type === 'once') return { ...task, done: true, takenBy: null, lastDone };
+  const after = task.recurrence.kind === 'after';
+  // « Après la dernière fois » : on repart du jour où c'est fait. Sinon on suit le calendrier.
+  const base = after ? today : (task.nextDue > today ? task.nextDue : today);
   return {
     ...task,
     nextDue: nextOccurrence(task, base),
     assignee: task.alternate ? otherPerson(task.assignee) : task.assignee,
+    takenBy: null,
     lastDone,
   };
 }
 
+// Décale l'échéance en cours ; la suite reprend ensuite normalement.
+export const postponeTask = (task, date) => ({
+  ...task, nextDue: date, takenBy: task.takenBy && task.takenBy.date === task.nextDue ? { ...task.takenBy, date } : null,
+});
+// « Je la prends » : seulement pour cette fois. En alternance, la suite repart de cette personne.
+export const takeTask = (task, personId) => (task.alternate
+  ? { ...task, assignee: personId, takenBy: null }
+  : { ...task, takenBy: { date: task.nextDue, who: personId } });
+
 export function undoTask(task) {
   const u = task.lastDone && task.lastDone.undo;
   if (!u) return task;
-  return { ...task, nextDue: u.nextDue, assignee: u.assignee, done: u.done, lastDone: u.lastDone };
+  return { ...task, nextDue: u.nextDue, assignee: u.assignee, done: u.done, takenBy: u.takenBy || null, lastDone: u.lastDone };
 }
 
 // Tâches à faire aujourd'hui ou en retard pour une personne ("both" concerne tout le monde).
 export function dueFor(tasks, personId, today) {
   return tasks
     .filter((t) => !t.done && t.nextDue && t.nextDue <= today)
-    .filter((t) => !personId || t.assignee === personId || t.assignee === 'both');
+    .filter((t) => !personId || currentAssignee(t) === personId || currentAssignee(t) === 'both');
 }
 
 const WEEKDAYS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
@@ -115,6 +137,10 @@ export function describeRecurrence(task) {
   if (r.kind === 'weeks') {
     const days = [...r.days].sort().map((d) => weekdayName(d)).join(', ');
     return (r.every === 1 ? 'Chaque semaine' : `Toutes les ${r.every} semaines`) + ` (${days})`;
+  }
+  if (r.kind === 'after') {
+    const unit = r.unit === 'weeks' ? (r.every > 1 ? 'semaines' : 'semaine') : (r.every > 1 ? 'jours' : 'jour');
+    return `${r.every} ${unit} après la dernière fois`;
   }
   if (r.kind === 'months') {
     return (r.every === 1 ? 'Chaque mois' : `Tous les ${r.every} mois`) + ` (le ${r.day})`;

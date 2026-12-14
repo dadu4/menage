@@ -44,3 +44,39 @@ test('"les deux" concerne chaque personne', () => {
   const t = { ...base, assignee: 'both', recurrence: { kind: 'days', every: 1 }, nextDue: '2026-12-14' };
   assert.equal(S.dueFor([t], 'sandrine', '2026-12-14').length, 1);
 });
+
+test('« 14 jours après la dernière fois » repart de la date de réalisation', () => {
+  const t = { ...base, recurrence: { kind: 'after', every: 2, unit: 'weeks' } };
+  t.nextDue = S.firstOccurrence(t);
+  assert.equal(t.nextDue, '2026-12-14');
+  const c = S.completeTask(t, '2026-12-18', 'david'); // fait avec 4 jours de retard
+  assert.equal(c.nextDue, '2027-01-01');
+  assert.deepEqual(S.occurrences(c, '2026-12-18', '2027-01-31').map((o) => o.date), ['2027-01-01', '2027-01-15', '2027-01-29']);
+  assert.equal(S.describeRecurrence(t), '2 semaines après la dernière fois');
+});
+
+test('reporter puis faire reprend le calendrier normal', () => {
+  const t = { ...base, recurrence: { kind: 'weeks', every: 1, days: [1] }, nextDue: '2026-12-14' };
+  const p = S.postponeTask(t, '2026-12-16');
+  assert.equal(S.dueFor([p], 'david', '2026-12-14').length, 0);
+  assert.equal(S.completeTask(p, '2026-12-16', 'david').nextDue, '2026-12-21');
+});
+
+test('je la prends, puis l\'alternance repart vers l\'autre', () => {
+  const t = { ...base, alternate: true, assignee: 'sandrine', recurrence: { kind: 'days', every: 7 }, nextDue: '2026-12-14' };
+  const taken = S.takeTask(t, 'david');
+  assert.equal(S.completeTask(taken, '2026-12-14', 'david').assignee, 'sandrine');
+});
+
+test('je la prends sur une tâche fixe : seulement cette fois', () => {
+  const t = { ...base, assignee: 'sandrine', recurrence: { kind: 'days', every: 1 }, nextDue: '2026-12-14' };
+  const taken = S.takeTask(t, 'david');
+  assert.equal(S.dueFor([taken], 'david', '2026-12-14').length, 1);
+  assert.equal(S.dueFor([taken], 'sandrine', '2026-12-14').length, 0);
+  const o = S.occurrences(taken, '2026-12-14', '2026-12-15');
+  assert.deepEqual(o.map((x) => x.assignee), ['david', 'sandrine']);
+  assert.equal(S.currentAssignee(S.postponeTask(taken, '2026-12-15')), 'david');
+  const done = S.completeTask(taken, '2026-12-14', 'david');
+  assert.equal(S.currentAssignee(done), 'sandrine');
+  assert.equal(S.currentAssignee(S.undoTask(done)), 'david');
+});

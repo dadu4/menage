@@ -1,18 +1,20 @@
 import {
   PEOPLE, personName, todayStr, addDays, diffDays, weekday, weekdayName, occurrences, completeTask, undoTask,
-  firstOccurrence, nextOccurrence, describeRecurrence, formatDate,
+  firstOccurrence, nextOccurrence, describeRecurrence, formatDate, postponeTask, takeTask, afterDays, currentAssignee,
 } from './schedule.js';
 import { getStore, isDemo, shareLink } from './store.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PLAN_DAYS = 14;
+const UPCOMING_DAYS = 7;
 
 const state = {
   tab: 'today',
   filter: localStorage.getItem('menage-filter') || 'all',
   me: localStorage.getItem('menage-me') || '',
   tasks: [],
+  shopping: [],
 };
 let store;
 let swReg;
@@ -45,8 +47,10 @@ async function start() {
   $('#add').addEventListener('click', () => openEditor());
   $('#me').addEventListener('click', () => { state.tab = 'settings'; render(); });
 
-  store.onTasks((tasks) => {
-    state.tasks = tasks.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+  store.onTasks((items) => {
+    // La liste de courses est rangée avec les tâches (kind = "shopping").
+    state.shopping = items.filter((x) => x.kind === 'shopping').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    state.tasks = items.filter((x) => x.kind !== 'shopping').sort((a, b) => a.title.localeCompare(b.title, 'fr'));
     render();
   }, (err) => toast('Erreur de synchronisation : ' + err.message));
 
@@ -91,10 +95,13 @@ function render() {
   me.hidden = !state.me;
   me.textContent = state.me ? personName(state.me) : '';
   $('#add').hidden = !(state.tab === 'tasks' || state.tab === 'today' || state.tab === 'plan');
+  const n = state.shopping.filter((x) => !x.done).length;
+  $('#tabs [data-tab=shop] b').textContent = n ? n : '';
   const view = $('#view');
   if (state.tab === 'today') view.innerHTML = renderToday(today);
   else if (state.tab === 'plan') view.innerHTML = renderPlan(today);
   else if (state.tab === 'tasks') view.innerHTML = renderTasks(today);
+  else if (state.tab === 'shop') view.innerHTML = renderShopping();
   else view.innerHTML = renderSettings();
   bindView();
 }
@@ -118,8 +125,9 @@ function itemRow({ task, date, assignee, current }, today, opts = {}) {
   const check = current
     ? `<button class="check" data-done="${task.id}" aria-label="Marquer comme fait"></button>`
     : `<span class="check ghost" title="Occurrence future"></span>`;
-  return `<div class="item">${check}
-    <div class="main clickable" data-edit="${task.id}"><div class="title">${esc(task.title)}</div>
+  const tap = current ? `data-act="${task.id}"` : `data-edit="${task.id}"`;
+  return `<div class="item ${opts.cls || ''}">${check}
+    <div class="main clickable" ${tap}><div class="title">${esc(task.title)}</div>
     ${sub ? `<div class="sub ${late ? 'late' : ''}">${esc(sub)}</div>` : ''}</div>
     ${whoBadge(assignee)}</div>`;
 }
@@ -129,21 +137,32 @@ function renderToday(today) {
   const late = occ.filter((o) => o.date < today).sort((a, b) => a.date.localeCompare(b.date));
   const now = occ.filter((o) => o.date === today);
   const done = state.tasks.filter((t) => t.lastDone && t.lastDone.date === today && visible(t.lastDone.by));
+  const todo = late.length + now.length;
   let html = filterChips();
-  if (late.length) html += `<h2 class="late">En retard</h2><div class="list">${late.map((o) => itemRow(o, today)).join('')}</div>`;
-  html += `<h2>Aujourd'hui · ${esc(formatDate(today, addDays(today, 7)))}</h2>`;
-  html += now.length
-    ? `<div class="list">${now.map((o) => itemRow(o, today, { sub: describeRecurrence(o.task) })).join('')}</div>`
-    : `<div class="list"><p class="empty">${late.length ? 'Rien d\'autre de prévu aujourd\'hui.' : 'Rien à faire aujourd\'hui 🎉'}</p></div>`;
+  html += `<section class="hero"><div class="hero-head"><h3>Aujourd'hui</h3>
+    <span>${esc(formatDate(today, addDays(today, 7)))} · ${todo ? `${todo} à faire` : 'tout est fait'}</span></div>`;
+  if (late.length) html += `<div class="list">${late.map((o) => itemRow(o, today)).join('')}</div>`;
+  if (now.length) html += `<div class="list">${now.map((o) => itemRow(o, today, { sub: describeRecurrence(o.task) })).join('')}</div>`;
+  if (!todo) html += `<div class="list"><p class="empty">Rien à faire aujourd'hui 🎉</p></div>`;
   if (done.length) {
-    html += `<h2>Fait aujourd'hui</h2><div class="list">${done.map((t) => `<div class="item done">
+    html += `<div class="list">${done.map((t) => `<div class="item done">
       <span class="check on">✓</span><div class="main"><div class="title">${esc(t.title)}</div>
-      <div class="sub">par ${esc(personName(t.lastDone.by))}</div></div>
+      <div class="sub">fait par ${esc(personName(t.lastDone.by))}</div></div>
       <button class="link" data-undo="${t.id}">Annuler</button></div>`).join('')}</div>`;
   }
-  const next = state.tasks.flatMap((t) => occurrences(t, addDays(today, 1), addDays(today, 1)))
+  html += `<p class="hint">Touchez une tâche pour la reporter ou la prendre.</p></section>`;
+
+  const end = addDays(today, UPCOMING_DAYS);
+  const next = state.tasks.flatMap((t) => occurrences(t, addDays(today, 1), end))
     .filter((o) => o.date > today && visible(o.assignee));
-  if (next.length) html += `<h2>Demain</h2><div class="list">${next.map((o) => itemRow({ ...o, current: false }, today)).join('')}</div>`;
+  html += `<h2>Prochaines tâches</h2>`;
+  if (!next.length) html += `<div class="list"><p class="empty small">Rien de prévu cette semaine</p></div>`;
+  for (let i = 1; i <= UPCOMING_DAYS; i++) {
+    const d = addDays(today, i);
+    const day = next.filter((o) => o.date === d);
+    if (!day.length) continue;
+    html += `<h4 class="day">${esc(formatDate(d, today))}</h4><div class="list soft">${day.map((o) => itemRow(o, today, { cls: 'compact' })).join('')}</div>`;
+  }
   return html;
 }
 
@@ -183,6 +202,21 @@ function renderTasks(today) {
   return html;
 }
 
+function renderShopping() {
+  const todo = state.shopping.filter((x) => !x.done);
+  const bought = state.shopping.filter((x) => x.done);
+  const row = (x) => `<div class="item ${x.done ? 'done' : ''}">
+    <button class="check ${x.done ? 'on' : ''}" data-buy="${x.id}" aria-label="Acheté">${x.done ? '✓' : ''}</button>
+    <div class="main"><div class="title">${esc(x.name)}</div>${x.addedBy ? `<div class="sub">ajouté par ${esc(personName(x.addedBy))}</div>` : ''}</div>
+    <button class="link" data-unshop="${x.id}" aria-label="Supprimer">✕</button></div>`;
+  return `<form class="shop-add" id="shopForm"><input id="shopName" maxlength="60" placeholder="Ex. produit WC, lessive…" autocomplete="off">
+      <button class="btn">Ajouter</button></form>
+    <h2>À acheter</h2>
+    <div class="list">${todo.length ? todo.map(row).join('') : '<p class="empty small">Rien ne manque</p>'}</div>
+    ${bought.length ? `<h2>Acheté</h2><div class="list">${bought.map(row).join('')}</div>
+      <p style="text-align:center"><button class="link" id="clearShop">Vider les articles achetés</button></p>` : ''}`;
+}
+
 function renderSettings() {
   return `<div class="card"><strong>Qui utilise cet appareil ?</strong>
       <div class="seg">${PEOPLE.map((p) => `<button data-me="${p.id}" class="${state.me === p.id ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div></div>
@@ -206,12 +240,19 @@ function renderSettings() {
 function bindView() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
+    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-act],[data-buy],[data-unshop],#clearShop,[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
     if (!t) return;
     if (t.dataset.filter) { state.filter = t.dataset.filter; localStorage.setItem('menage-filter', state.filter); render(); }
     else if (t.dataset.done) markDone(t.dataset.done);
     else if (t.dataset.undo) undo(t.dataset.undo);
     else if (t.dataset.edit) openEditor(state.tasks.find((x) => x.id === t.dataset.edit));
+    else if (t.dataset.act) openActions(t.dataset.act);
+    else if (t.dataset.buy) {
+      const x = state.shopping.find((i) => i.id === t.dataset.buy);
+      if (x) await store.saveTask({ ...x, done: !x.done });
+    }
+    else if (t.dataset.unshop) await store.deleteTask(t.dataset.unshop);
+    else if (t.id === 'clearShop') { for (const x of state.shopping.filter((i) => i.done)) await store.deleteTask(x.id); }
     else if (t.dataset.me) setMe(t.dataset.me);
     else if (t.id === 'purge') { for (const x of state.tasks.filter((x) => x.done)) await store.deleteTask(x.id); }
     else if (t.id === 'install') { installPrompt.prompt(); installPrompt = null; }
@@ -223,6 +264,14 @@ function bindView() {
     }
   };
   if (state.tab === 'settings' && state.me) loadNotifSettings();
+  const shop = $('#shopForm');
+  if (shop) shop.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('#shopName').value.trim();
+    if (!name) return;
+    await store.saveTask({ id: crypto.randomUUID(), kind: 'shopping', name, addedBy: state.me || '', done: false, createdAt: new Date().toISOString() });
+    $('#shopName') && $('#shopName').focus();
+  };
 }
 
 async function loadNotifSettings() {
@@ -251,10 +300,53 @@ async function enableNotifications() {
   } catch (e) { toast(e.message); }
 }
 
+function openActions(id) {
+  const task = state.tasks.find((t) => t.id === id);
+  if (!task) return;
+  const today = todayStr();
+  const from = task.nextDue > today ? task.nextDue : today;
+  const who = currentAssignee(task);
+  const canTake = state.me && who !== state.me && who !== 'both';
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form class="edit" method="dialog">
+    <h3>${esc(task.title)}</h3>
+    <p class="sub" style="margin:0;color:var(--muted)">${esc(personName(who))} · prévue ${esc(formatDate(task.nextDue, today).toLowerCase())}</p>
+    <button class="btn" value="done">✓ C'est fait</button>
+    ${canTake ? `<button class="btn ghost" value="take">🙋 Je la prends</button>` : ''}
+    <strong style="margin-top:4px">Reporter à…</strong>
+    <div class="postpone">
+      <button class="btn ghost" value="p1">${today === from ? 'Demain' : '+1 jour'}</button>
+      <button class="btn ghost" value="p2">Dans 2 jours</button>
+      <button class="btn ghost" value="p7">Dans 1 semaine</button>
+    </div>
+    <div class="row"><input type="date" id="a-date" min="${addDays(today, 1)}" value="${addDays(from, 1)}" style="flex:1">
+      <button class="btn ghost" value="pd">Reporter</button></div>
+    <div class="actions"><button class="link" value="edit">Modifier la tâche</button><button class="btn ghost" value="">Fermer</button></div>
+  </form>`;
+  dlg.onclose = async () => {
+    dlg.onclose = null;
+    const v = dlg.returnValue;
+    if (v === 'done') return markDone(id);
+    if (v === 'edit') return openEditor(task);
+    if (v === 'take') {
+      await store.saveTask(takeTask(task, state.me));
+      return toast(`Vous prenez « ${task.title} »`, () => store.saveTask(task));
+    }
+    if (v && v.startsWith('p')) {
+      const date = v === 'pd' ? dlg.querySelector('#a-date').value : addDays(from, Number(v.slice(1)));
+      if (!date) return;
+      await store.saveTask(postponeTask(task, date));
+      toast(`Reportée à ${formatDate(date, today).toLowerCase()}`, () => store.saveTask(task));
+    }
+  };
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+
 async function markDone(id) {
   const task = state.tasks.find((t) => t.id === id);
   if (!task) return;
-  const by = task.assignee === 'both' ? (state.me || 'both') : (state.me || task.assignee);
+  const by = state.me || currentAssignee(task);
   await store.saveTask(completeTask(task, todayStr(), by));
   toast(`« ${task.title} » fait`, () => undo(id));
 }
@@ -283,7 +375,7 @@ function openEditor(task) {
     recurrence: { kind: 'weeks', every: 1, days: [weekday(today)] },
     assignee: state.me || PEOPLE[0].id, alternate: false,
   };
-  const r = { days: { kind: 'days', every: 1 }, weeks: { kind: 'weeks', every: 1, days: [weekday(t.startDate)] }, months: { kind: 'months', every: 1, day: Number(t.startDate.slice(8)) } };
+  const r = { after: { kind: 'after', every: 2, unit: 'weeks' }, days: { kind: 'days', every: 1 }, weeks: { kind: 'weeks', every: 1, days: [weekday(t.startDate)] }, months: { kind: 'months', every: 1, day: Number(t.startDate.slice(8)) } };
   if (t.recurrence) r[t.recurrence.kind] = structuredClone(t.recurrence);
   let kind = t.recurrence ? t.recurrence.kind : 'weeks';
   const dlg = $('#dlg');
@@ -296,12 +388,16 @@ function openEditor(task) {
       <div class="seg" id="f-type"><button type="button" data-v="once" class="${!rec ? 'on' : ''}">Ponctuelle</button>
         <button type="button" data-v="recurring" class="${rec ? 'on' : ''}">Récurrente</button></div>
       ${rec ? `
-        <div class="seg" id="f-kind">${[['days', 'Jours'], ['weeks', 'Semaines'], ['months', 'Mois']].map(([k, l]) =>
+        <div class="seg" id="f-kind">${[['days', 'Jours'], ['weeks', 'Semaines'], ['months', 'Mois'], ['after', 'Après fait']].map(([k, l]) =>
           `<button type="button" data-v="${k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${kind === 'days' ? `<div class="row">Tous les <input type="number" id="f-every" min="1" max="365" value="${r.days.every}"> jour(s)</div>` : ''}
         ${kind === 'weeks' ? `<div class="row">Toutes les <input type="number" id="f-every" min="1" max="52" value="${r.weeks.every}"> semaine(s), le :</div>
           <div class="days" id="f-days">${[1, 2, 3, 4, 5, 6, 7].map((d) =>
             `<button type="button" data-d="${d}" class="${r.weeks.days.includes(d) ? 'on' : ''}">${weekdayName(d).slice(0, 2)}</button>`).join('')}</div>` : ''}
+        ${kind === 'after' ? `<div class="row"><input type="number" id="f-every" min="1" max="365" value="${r.after.every}">
+          <select id="f-unit" style="width:auto"><option value="days" ${r.after.unit === 'days' ? 'selected' : ''}>jour(s)</option>
+          <option value="weeks" ${r.after.unit === 'weeks' ? 'selected' : ''}>semaine(s)</option></select> après la dernière fois</div>
+          <p class="sub" style="margin:0;color:var(--muted)">La prochaine date se calcule à partir du jour où la tâche est faite.</p>` : ''}
         ${kind === 'months' ? `<div class="row">Tous les <input type="number" id="f-every" min="1" max="24" value="${r.months.every}"> mois, le
           <input type="number" id="f-day" min="1" max="31" value="${r.months.day}"></div>` : ''}
         <label class="field">À partir du<input type="date" id="f-date" value="${t.startDate}"></label>`
@@ -325,6 +421,7 @@ function openEditor(task) {
       t.alternate = $('#f-alt').checked && t.assignee !== 'both';
       const every = Math.max(1, parseInt($('#f-every').value, 10) || 1);
       r[kind].every = every;
+      if (kind === 'after') r.after.unit = $('#f-unit').value;
       if (kind === 'months') r.months.day = Math.min(31, Math.max(1, parseInt($('#f-day').value, 10) || 1));
     } else t.alternate = false;
   };
@@ -370,7 +467,11 @@ async function saveEdited(original, t, kind, r) {
   if (scheduleChanged) {
     t.done = false;
     if (t.type === 'once') t.nextDue = t.startDate;
-    else {
+    else if (kind === 'after') {
+      // Si elle a déjà été faite, on compte depuis ce jour-là ; sinon elle est due à la date de début.
+      const last = original && original.lastDone && original.lastDone.date;
+      t.nextDue = last ? addDays(last, afterDays(t.recurrence)) : (t.startDate >= today ? t.startDate : today);
+    } else {
       // Prochaine occurrence à partir d'aujourd'hui (ou de la date de début si elle est future).
       t.nextDue = t.startDate >= today ? firstOccurrence(t) : nextOccurrence(t, addDays(today, -1));
     }
@@ -391,7 +492,7 @@ async function seedExamples() {
   const examples = [
     mk('Lessive', { kind: 'weeks', every: 1, days: [1, 4] }, 'david', true),
     mk('Laver les toilettes', { kind: 'weeks', every: 1, days: [6] }, 'sandrine', true),
-    mk('Laver la douche', { kind: 'weeks', every: 2, days: [6] }, 'david', false),
+    mk('Laver la douche', { kind: 'after', every: 2, unit: 'weeks' }, 'david', false),
     mk('Poussière', { kind: 'months', every: 1, day: 1 }, 'both', false),
   ];
   for (const t of examples) await store.saveTask(t);

@@ -70,3 +70,21 @@ input[type=checkbox] { width: auto; }
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 label.row { flex-wrap: nowrap; }
 .list .empty.small { padding: 10px; font-size: .85rem; }
+.hero { background: var(--accent); border-radius: 18px; padding: 14px 12px 10px; margin: 6px 0 8px; display: grid; gap: 10px; }
+.hero-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: #fff; padding: 0 4px; flex-wrap: wrap; }
+.hero-head h3 { margin: 0; font-size: 1.4rem; }
+.hero-head span { font-size: .88rem; opacity: .9; }
+.hero .list { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.hero .item .title { font-size: 1.05rem; }
+.hint { margin: 0; text-align: center; color: rgba(255,255,255,.8); font-size: .78rem; }
+h4.day { margin: 12px 4px 6px; font-size: .85rem; font-weight: 600; color: var(--ink); }
+.list.soft { background: transparent; box-shadow: none; border: 1px solid var(--line); }
+.item.compact { min-height: 44px; padding: 8px 12px; }
+.item.compact .title { font-weight: 500; }
+.item.compact .check { width: 22px; height: 22px; }
+.postpone { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.postpone .btn { padding: 10px 4px; }
+.shop-add { display: flex; gap: 8px; margin-top: 4px; }
+.tabs button span { position: relative; }
+.tabs button span b { position: absolute; top: -4px; right: -12px; font-size: .62rem; background: var(--late); color: #fff; border-radius: 99px; padding: 0 5px; line-height: 1.4; }
+.tabs button span b:empty { display: none; }

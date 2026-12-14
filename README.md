@@ -2,9 +2,11 @@
 
 Application web installable (Android et ordinateur) pour répartir les tâches ménagères entre David et Sandrine.
 
-- Tâches **ponctuelles** ou **récurrentes** : tous les N jours, toutes les N semaines (jours au choix), tous les N mois (jour au choix).
+- Tâches **ponctuelles** ou **récurrentes** : tous les N jours, toutes les N semaines (jours au choix), tous les N mois (jour au choix), ou **N jours/semaines après la dernière fois**.
+- Toucher une tâche du jour : **C'est fait**, **Je la prends** (la reprendre à l'autre), **Reporter** (demain, 2 jours, 1 semaine ou une date).
+- **Liste de courses ménage** partagée (onglet *Courses*).
 - Attribution à **David**, **Sandrine** ou **les deux**, avec **alternance** possible à chaque fois.
-- Vue **Aujourd'hui**, **Planning** sur 14 jours, filtrables en *Commun* / *David* / *Sandrine*.
+- Vue **Aujourd'hui** (mise en avant) suivie des **Prochaines tâches** de la semaine, **Planning** sur 14 jours, filtrables en *Commun* / *David* / *Sandrine*.
 - Une tâche non cochée reste **en retard** jusqu'à ce qu'elle soit faite. Bouton *Annuler* si on coche par erreur.
 - **Une notification par jour** et par personne, à l'heure choisie dans *Réglages*.
 - Données partagées entre les appareils, **sans compte ni connexion** : un code secret du foyer, donné une fois par appareil.
