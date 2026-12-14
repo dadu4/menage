@@ -1,5 +1,5 @@
 // Service worker : fonctionnement hors ligne + affichage des notifications push.
-const CACHE = 'menage-v2';
+const CACHE = 'menage-v3';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'schedule.js', 'store.js', 'config.js',
   'manifest.webmanifest', 'vendor/supabase.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
