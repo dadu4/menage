@@ -214,7 +214,7 @@ function renderTasks(today) {
   return html;
 }
 
-// Deux listes : « À acheter » (urgent) et « Pas pressé » (on prend quand on passe au magasin).
+// Deux listes : « À acheter » (urgent) et « Pas urgent » (on prend quand on passe au magasin).
 const isLater = (x) => x.list === 'later';
 const DEFAULT_STAPLES = ['Fruits', 'Légumes', 'Pain', 'Fromage', 'Lait', 'Œufs', 'Beurre', 'Yaourts', 'Viande', 'Pâtes / riz', 'Café', 'Papier toilette'];
 const norm = (x) => x.trim().toLowerCase();
@@ -285,11 +285,11 @@ function renderShopping() {
   return `<form class="shop-add" id="shopForm"><input id="shopName" maxlength="60" placeholder="Ex. produit WC, éponges…" autocomplete="off">
       <button class="btn">Ajouter</button>
       <div class="seg" id="shopList"><button type="button" data-v="now" class="${state.shopList !== 'later' ? 'on' : ''}">À acheter</button>
-        <button type="button" data-v="later" class="${state.shopList === 'later' ? 'on' : ''}">Pas pressé</button></div></form>
+        <button type="button" data-v="later" class="${state.shopList === 'later' ? 'on' : ''}">Pas urgent</button></div></form>
     <button class="btn ghost wide" id="staplesBtn">Articles habituels…</button>
     <h2>À acheter</h2>
     <div class="list">${now.length ? now.map(row).join('') : '<p class="empty small">Rien d\'urgent</p>'}</div>
-    <h2>Pas pressé <small>· à prendre au prochain passage</small></h2>
+    <h2>Pas urgent <small>· à prendre au prochain passage</small></h2>
     <div class="list">${later.length ? later.map(row).join('') : '<p class="empty small">Rien pour l\'instant</p>'}</div>
     ${bought.length ? `<h2>Acheté</h2><div class="list">${bought.map(row).join('')}</div>
       <p style="text-align:center"><button class="link" id="clearShop">Vider les articles achetés</button></p>` : ''}`;

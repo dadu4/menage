@@ -107,3 +107,7 @@ div.staple { flex-direction: row; align-items: center; justify-content: space-be
 .actions { align-items: center; }
 .actions .row { flex-wrap: nowrap; }
 .actions .link { white-space: nowrap; }
+/* Onglet actif bien visible : pastille de couleur, texte et icône en blanc. */
+.tabs { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); gap: 4px; }
+.tabs button { border-radius: 12px; padding: 6px 0 7px; }
+.tabs button.active { background: var(--accent); color: #fff; }
