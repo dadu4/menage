@@ -68,3 +68,5 @@ input[type=checkbox] { width: auto; }
 @media (min-width: 900px) { main { max-width: 760px; } }
 [hidden] { display: none !important; }
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+label.row { flex-wrap: nowrap; }
+.list .empty.small { padding: 10px; font-size: .85rem; }

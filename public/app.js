@@ -158,7 +158,7 @@ function renderPlan(today) {
     html += `<h2>${esc(formatDate(d, today))}</h2>`;
     html += day.length
       ? `<div class="list">${day.map((o) => itemRow(o, today, { sub: describeRecurrence(o.task) })).join('')}</div>`
-      : `<div class="list"><p class="empty" style="padding:12px">—</p></div>`;
+      : `<div class="list"><p class="empty small">Rien de prévu</p></div>`;
   }
   return html;
 }
