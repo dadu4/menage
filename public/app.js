@@ -286,7 +286,7 @@ function renderShopping() {
       <button class="btn">Ajouter</button>
       <div class="seg" id="shopList"><button type="button" data-v="now" class="${state.shopList !== 'later' ? 'on' : ''}">À acheter</button>
         <button type="button" data-v="later" class="${state.shopList === 'later' ? 'on' : ''}">Pas urgent</button></div></form>
-    <button class="btn ghost wide" id="staplesBtn">Articles habituels…</button>
+    <button class="btn ghost wide" id="staplesBtn">Ajouter des articles habituels</button>
     <h2>À acheter</h2>
     <div class="list">${now.length ? now.map(row).join('') : '<p class="empty small">Rien d\'urgent</p>'}</div>
     <h2>Pas urgent <small>· à prendre au prochain passage</small></h2>
