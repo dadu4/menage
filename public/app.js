@@ -15,6 +15,7 @@ const state = {
   me: localStorage.getItem('menage-me') || '',
   tasks: [],
   shopping: [],
+  staples: [],
 };
 let store;
 let swReg;
@@ -58,7 +59,10 @@ async function start() {
   store.onTasks((items) => {
     // La liste de courses est rangée avec les tâches (kind = "shopping").
     state.shopping = items.filter((x) => x.kind === 'shopping').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-    state.tasks = items.filter((x) => x.kind !== 'shopping').sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+    // Liste des articles habituels (une seule ligne, id "staples").
+    const st = items.find((x) => x.kind === 'staples');
+    state.staples = st ? st.items : DEFAULT_STAPLES;
+    state.tasks = items.filter((x) => !x.kind).sort((a, b) => a.title.localeCompare(b.title, 'fr'));
     render();
   }, (err) => toast('Erreur de synchronisation : ' + err.message));
 
@@ -212,6 +216,62 @@ function renderTasks(today) {
 
 // Deux listes : « À acheter » (urgent) et « Pas pressé » (on prend quand on passe au magasin).
 const isLater = (x) => x.list === 'later';
+const DEFAULT_STAPLES = ['Fruits', 'Légumes', 'Pain', 'Fromage', 'Lait', 'Œufs', 'Beurre', 'Yaourts', 'Viande', 'Pâtes / riz', 'Café', 'Papier toilette'];
+const norm = (x) => x.trim().toLowerCase();
+
+function openStaples() {
+  const dlg = $('#dlg');
+  const inList = new Set(state.shopping.filter((x) => !x.done).map((x) => norm(x.name)));
+  const picked = new Set();
+  let editing = false;
+  const draw = () => {
+    dlg.innerHTML = `<form class="edit" method="dialog" id="stForm">
+      <h3>Articles habituels</h3>
+      <p class="sub" style="margin:0;color:var(--muted)">${editing ? 'Ajoutez ou retirez des articles de cette liste.' : 'Cochez ce qu\'il faut acheter cette fois.'}</p>
+      <div class="staples">${state.staples.map((name, i) => {
+        const already = inList.has(norm(name));
+        return editing
+          ? `<div class="staple"><span>${esc(name)}</span><button type="button" class="link" data-rm="${i}" aria-label="Retirer">✕</button></div>`
+          : `<button type="button" class="staple ${picked.has(name) ? 'on' : ''}" data-pick="${i}" ${already ? 'disabled' : ''}>
+              ${esc(name)}${already ? '<small>déjà dans la liste</small>' : ''}</button>`;
+      }).join('')}</div>
+      ${editing ? `<div class="row"><input id="stNew" maxlength="40" placeholder="Nouvel article habituel" style="flex:1"><button type="button" class="btn ghost" id="stAdd">Ajouter</button></div>` : ''}
+      <div class="actions">
+        <button type="button" class="link" id="stEdit">${editing ? '← Retour' : 'Modifier la liste'}</button>
+        <div class="row"><button type="button" class="btn ghost" id="stClose">Fermer</button>
+        ${editing ? '' : `<button class="btn" id="stOk" ${picked.size ? '' : 'disabled'}>Ajouter ${picked.size || ''}</button>`}</div>
+      </div></form>`;
+    const f = dlg.querySelector('form');
+    f.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pick) { const n = state.staples[b.dataset.pick]; picked.has(n) ? picked.delete(n) : picked.add(n); draw(); }
+      else if (b.dataset.rm) { await saveStaples(state.staples.filter((_, i) => i !== Number(b.dataset.rm))); draw(); }
+      else if (b.id === 'stAdd') {
+        const n = $('#stNew').value.trim();
+        if (n && !state.staples.some((x) => norm(x) === norm(n))) await saveStaples([...state.staples, n]);
+        draw(); $('#stNew').focus();
+      }
+      else if (b.id === 'stEdit') { editing = !editing; draw(); }
+      else if (b.id === 'stClose') dlg.close();
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (editing) { $('#stAdd').click(); return; }
+      for (const name of picked) {
+        await store.saveTask({ id: crypto.randomUUID(), kind: 'shopping', name, list: 'now', addedBy: state.me || '', done: false, createdAt: new Date().toISOString() });
+      }
+      dlg.close();
+      toast(`${picked.size} article${picked.size > 1 ? 's' : ''} ajouté${picked.size > 1 ? 's' : ''}`);
+    };
+  };
+  draw();
+  dlg.showModal();
+}
+
+async function saveStaples(items) {
+  state.staples = items;
+  await store.saveTask({ id: 'staples', kind: 'staples', items });
+}
 
 function renderShopping() {
   const now = state.shopping.filter((x) => !x.done && !isLater(x));
@@ -226,6 +286,7 @@ function renderShopping() {
       <button class="btn">Ajouter</button>
       <div class="seg" id="shopList"><button type="button" data-v="now" class="${state.shopList !== 'later' ? 'on' : ''}">À acheter</button>
         <button type="button" data-v="later" class="${state.shopList === 'later' ? 'on' : ''}">Pas pressé</button></div></form>
+    <button class="btn ghost wide" id="staplesBtn">Articles habituels…</button>
     <h2>À acheter</h2>
     <div class="list">${now.length ? now.map(row).join('') : '<p class="empty small">Rien d\'urgent</p>'}</div>
     <h2>Pas pressé <small>· à prendre au prochain passage</small></h2>
@@ -257,7 +318,7 @@ function renderSettings() {
 function bindView() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-act],[data-buy],[data-unshop],[data-move],#clearShop,[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
+    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-act],[data-buy],[data-unshop],[data-move],#clearShop,#staplesBtn,[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
     if (!t) return;
     if (t.dataset.filter) { state.filter = t.dataset.filter; localStorage.setItem('menage-filter', state.filter); render(); }
     else if (t.dataset.done) markDone(t.dataset.done);
@@ -273,6 +334,7 @@ function bindView() {
       const x = state.shopping.find((i) => i.id === t.dataset.move);
       if (x) await store.saveTask({ ...x, list: isLater(x) ? 'now' : 'later' });
     }
+    else if (t.id === 'staplesBtn') openStaples();
     else if (t.id === 'clearShop') { for (const x of state.shopping.filter((i) => i.done)) await store.deleteTask(x.id); }
     else if (t.dataset.me) setMe(t.dataset.me);
     else if (t.id === 'purge') { for (const x of state.tasks.filter((x) => x.done)) await store.deleteTask(x.id); }

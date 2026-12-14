@@ -4,7 +4,7 @@ Application web installable (Android et ordinateur) pour répartir les tâches m
 
 - Tâches **ponctuelles** ou **récurrentes** : tous les N jours, toutes les N semaines (jours au choix), tous les N mois (jour au choix), ou **N jours/semaines après la dernière fois**.
 - Toucher une tâche du jour : **C'est fait**, **Je la prends** (la reprendre à l'autre), **Reporter** (demain, 2 jours, 1 semaine ou une date).
-- **Liste de courses ménage** partagée (onglet *Courses*) : « À acheter » et « Pas pressé ».
+- **Liste de courses ménage** partagée (onglet *Courses*) : « À acheter », « Pas pressé » et une liste d’**articles habituels** (pain, lait…) à cocher en un geste.
 - Attribution à **David**, **Sandrine** ou **les deux**, avec **alternance** possible à chaque fois.
 - Vue **Aujourd'hui** (mise en avant) suivie des **Prochaines tâches** de la semaine, **Planning** sur 14 jours, filtrables en *Commun* / *David* / *Sandrine*.
 - Une tâche non cochée reste **en retard** jusqu'à ce qu'elle soit faite. Bouton *Annuler* si on coche par erreur.
