@@ -1,7 +1,7 @@
 // Service worker : fonctionnement hors ligne + affichage des notifications push.
-const CACHE = 'menage-v1';
-const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'schedule.js', 'store.js', 'firebase-config.js',
-  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'menage-v2';
+const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'schedule.js', 'store.js', 'config.js',
+  'manifest.webmanifest', 'vendor/supabase.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -23,11 +23,9 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', (e) => {
   let p = {};
-  try { p = e.data.json(); } catch (_) { p = { data: { body: e.data && e.data.text() } }; }
-  const d = p.data || {};
-  const n = p.notification || {};
-  const title = d.title || n.title || 'Ménage';
-  const body = d.body || n.body || '';
+  try { p = e.data.json(); } catch (_) { p = { body: e.data && e.data.text() }; }
+  const title = p.title || 'Ménage';
+  const body = p.body || '';
   e.waitUntil(self.registration.showNotification(title, {
     body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'menage-daily', data: { url: './' },
   }));

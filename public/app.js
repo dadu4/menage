@@ -35,7 +35,7 @@ async function start() {
   if (isDemo) {
     const b = $('#banner');
     b.hidden = false;
-    b.textContent = 'Mode démo : les tâches restent sur cet appareil. Le partage et les notifications arrivent une fois Firebase configuré.';
+    b.textContent = 'Mode démo : les tâches restent sur cet appareil. Le partage et les notifications arrivent une fois Supabase configuré.';
   }
   $('#tabs').hidden = false;
   $('#tabs').addEventListener('click', (e) => {
@@ -56,15 +56,33 @@ async function start() {
   if (isDemo && !localStorage.getItem('menage-demo')) seedExamples();
 }
 
-function showLogin(doLogin) {
-  return new Promise((resolve) => {
-    $('#view').innerHTML = `<div class="login">
-      <p>Connectez-vous avec votre compte Google pour retrouver les tâches de la maison.</p>
-      <button class="btn" id="login">Se connecter avec Google</button></div>`;
-    $('#login').onclick = async () => {
-      try { await doLogin(); resolve(); } catch (e) { toast(e.message); }
+function showLogin({ sendCode, verifyCode }) {
+  let email = localStorage.getItem('menage-email') || '';
+  const step1 = () => {
+    $('#view').innerHTML = `<form class="login" id="loginForm">
+      <p>Entrez votre adresse e-mail : vous recevrez un code (ou un lien) pour vous connecter.</p>
+      <input type="email" id="email" required autocomplete="email" placeholder="prenom@exemple.ch" value="${esc(email)}">
+      <button class="btn">Recevoir le code</button></form>`;
+    $('#loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      email = $('#email').value.trim();
+      localStorage.setItem('menage-email', email);
+      try { await sendCode(email); step2(); } catch (err) { toast(err.message); }
     };
-  });
+  };
+  const step2 = () => {
+    $('#view').innerHTML = `<form class="login" id="codeForm">
+      <p>Un e-mail a été envoyé à <strong>${esc(email)}</strong>.<br>Cliquez sur le lien qu'il contient, ou tapez le code ici :</p>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code reçu" style="text-align:center;font-size:1.3rem;letter-spacing:.2em">
+      <button class="btn">Se connecter</button>
+      <button type="button" class="link" id="back">Changer d'adresse</button></form>`;
+    $('#back').onclick = step1;
+    $('#codeForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try { await verifyCode(email, $('#code').value.trim()); } catch (err) { toast('Code invalide ou expiré : ' + err.message); }
+    };
+  };
+  step1();
 }
 
 function askWhoAmI() {

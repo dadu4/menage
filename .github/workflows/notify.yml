@@ -1,9 +1,17 @@
 name: Notifications quotidiennes
 on:
   schedule:
-    # Toutes les 30 minutes de 6h à 23h (heure suisse) ; GitHub peut décaler de quelques minutes.
-    - cron: '*/30 4-22 * * *'
+    # Toutes les 15 minutes de 5h à 24h (heure suisse) ; GitHub peut décaler de quelques minutes.
+    - cron: '*/15 4-22 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Envoyer maintenant à tous les appareils (test), même si l'heure n'est pas passée"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: write
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -17,4 +25,14 @@ jobs:
       - run: npm ci --omit=dev
       - run: node scripts/notify.mjs
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY: BC1ogfEZ9ivFIMAaEcE51MA0cbey9SEjXweQ01IGGY9G65ZaaaJK6LckdRoQTTDSinW-dlcsYYg3jsvw0JqsuG0
+          FORCE: ${{ inputs.force }}
+      # GitHub met en pause les tâches planifiées après 60 jours sans activité sur le dépôt : on les garde actives.
+      - name: Garder les notifications actives
+        if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/notify.yml/enable" || true
+        env:
+          GH_TOKEN: ${{ github.token }}

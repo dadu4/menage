@@ -1,38 +1,48 @@
 // Envoie la notification quotidienne à chaque personne dont l'heure est passée (lancé par GitHub Actions).
-import { initializeApp, cert } from 'firebase-admin/app';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
+import { createClient } from '@supabase/supabase-js';
+import * as webpush from 'web-push';
 import { PEOPLE, todayStr, nowTime, dueFor } from '../public/schedule.js';
 
-if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
-  console.log('Secret FIREBASE_SERVICE_ACCOUNT absent : rien à faire.');
+const { SUPABASE_URL, SUPABASE_SERVICE_KEY, VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !VAPID_PRIVATE_KEY) {
+  console.log('Secrets pas encore configurés : rien à faire (voir README).');
   process.exit(0);
 }
-initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-const db = getFirestore();
-const messaging = getMessaging();
+webpush.setVapidDetails('https://github.com/dadu4/menage', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSession: false } });
+const check = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
 const today = todayStr();
 const now = nowTime();
-const tasks = (await db.collection('tasks').get()).docs.map((d) => d.data());
+const tasks = check(await sb.from('menage_tasks').select('data')).map((r) => r.data);
+const people = Object.fromEntries(check(await sb.from('menage_people').select('id, data')).map((r) => [r.id, r.data]));
+const subs = check(await sb.from('menage_push').select('endpoint, person, subscription'));
+const force = process.env.FORCE === 'true';
 
 for (const person of PEOPLE) {
-  const ref = db.collection('people').doc(person.id);
-  const p = (await ref.get()).data() || {};
-  const tokens = p.tokens || [];
-  if (!tokens.length || p.notifyEnabled === false || !p.notifyTime) continue;
-  if (now < p.notifyTime || p.lastNotified === today) continue;
+  const p = people[person.id] || {};
+  const mine = subs.filter((s) => s.person === person.id);
+  if (!mine.length || p.notifyEnabled === false || !p.notifyTime) continue;
+  if (!force && (now < p.notifyTime || p.lastNotified === today)) continue;
 
   const due = dueFor(tasks, person.id, today);
-  await ref.set({ lastNotified: today }, { merge: true });
-  if (!due.length) { console.log(`${person.name} : rien à faire aujourd'hui`); continue; }
+  check(await sb.from('menage_people').upsert({ id: person.id, data: { ...p, lastNotified: today } }));
+  if (!due.length && !force) { console.log(`${person.name} : rien à faire aujourd'hui`); continue; }
 
-  const title = `${person.name}, ${due.length} tâche${due.length > 1 ? 's' : ''} aujourd'hui`;
-  const body = due.map((t) => (t.nextDue < today ? `${t.title} (en retard)` : t.title)).join(', ');
-  const res = await messaging.sendEachForMulticast({ tokens, data: { title, body }, webpush: { headers: { Urgency: 'high', TTL: '43200' } } });
-
-  // Retire les appareils qui ne sont plus valides (appli désinstallée, notifications coupées…).
-  const dead = res.responses.map((r, i) => (!r.success && /registration-token-not-registered|invalid-argument/.test(r.error?.code || '') ? tokens[i] : null)).filter(Boolean);
-  if (dead.length) await ref.update({ tokens: FieldValue.arrayRemove(...dead) });
-  console.log(`${person.name} : ${res.successCount} envoyée(s), ${res.failureCount} échec(s)`);
+  const payload = JSON.stringify({
+    title: due.length ? `${person.name}, ${due.length} tâche${due.length > 1 ? 's' : ''} aujourd'hui` : `${person.name}, rien à faire aujourd'hui`,
+    body: due.map((t) => (t.nextDue < today ? `${t.title} (en retard)` : t.title)).join(', ') || 'Profitez-en !',
+  });
+  let ok = 0;
+  for (const s of mine) {
+    try {
+      await webpush.sendNotification(s.subscription, payload, { TTL: 43200, urgency: 'high' });
+      ok++;
+    } catch (err) {
+      // Appareil qui n'existe plus (appli désinstallée, notifications coupées…) : on l'oublie.
+      if (err.statusCode === 404 || err.statusCode === 410) await sb.from('menage_push').delete().eq('endpoint', s.endpoint);
+      else console.error(`${person.name} : échec d'envoi (${err.statusCode || err.message})`);
+    }
+  }
+  console.log(`${person.name} : ${ok}/${mine.length} appareil(s) notifié(s)`);
 }
