@@ -2,7 +2,7 @@ import {
   PEOPLE, personName, todayStr, addDays, diffDays, weekday, weekdayName, occurrences, completeTask, undoTask,
   firstOccurrence, nextOccurrence, describeRecurrence, formatDate,
 } from './schedule.js';
-import { getStore, isDemo } from './store.js';
+import { getStore, isDemo, shareLink } from './store.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +29,7 @@ async function start() {
     store = await getStore();
     await store.init(showLogin);
   } catch (e) {
-    $('#view').innerHTML = `<p class="empty">Impossible de se connecter : ${esc(e.message)}</p>`;
+    $('#view').innerHTML = `<p class="empty">Impossible de joindre les données : ${esc(e.message)}</p>`;
     return;
   }
   if (isDemo) {
@@ -56,33 +56,16 @@ async function start() {
   if (isDemo && !localStorage.getItem('menage-demo')) seedExamples();
 }
 
-function showLogin({ sendCode, verifyCode }) {
-  let email = localStorage.getItem('menage-email') || '';
-  const step1 = () => {
-    $('#view').innerHTML = `<form class="login" id="loginForm">
-      <p>Entrez votre adresse e-mail : vous recevrez un code (ou un lien) pour vous connecter.</p>
-      <input type="email" id="email" required autocomplete="email" placeholder="prenom@exemple.ch" value="${esc(email)}">
-      <button class="btn">Recevoir le code</button></form>`;
-    $('#loginForm').onsubmit = async (e) => {
-      e.preventDefault();
-      email = $('#email').value.trim();
-      localStorage.setItem('menage-email', email);
-      try { await sendCode(email); step2(); } catch (err) { toast(err.message); }
-    };
+function showLogin(tryCode) {
+  $('#view').innerHTML = `<form class="login" id="codeForm">
+    <p>Entrez le code du foyer pour accéder aux tâches.<br><small>Il suffit de le faire une fois sur cet appareil.</small></p>
+    <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code du foyer" style="text-align:center;font-size:1.2rem">
+    <button class="btn">Ouvrir</button></form>`;
+  $('#codeForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try { if (!(await tryCode($('#code').value))) toast('Code incorrect'); }
+    catch (err) { toast(err.message); }
   };
-  const step2 = () => {
-    $('#view').innerHTML = `<form class="login" id="codeForm">
-      <p>Un e-mail a été envoyé à <strong>${esc(email)}</strong>.<br>Cliquez sur le lien qu'il contient, ou tapez le code ici :</p>
-      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code reçu" style="text-align:center;font-size:1.3rem;letter-spacing:.2em">
-      <button class="btn">Se connecter</button>
-      <button type="button" class="link" id="back">Changer d'adresse</button></form>`;
-    $('#back').onclick = step1;
-    $('#codeForm').onsubmit = async (e) => {
-      e.preventDefault();
-      try { await verifyCode(email, $('#code').value.trim()); } catch (err) { toast('Code invalide ou expiré : ' + err.message); }
-    };
-  };
-  step1();
 }
 
 function askWhoAmI() {
@@ -212,14 +195,18 @@ function renderSettings() {
       <p id="notifStatus"></p></div>
     ${installPrompt ? `<div class="card"><strong>Installer l'application</strong><p>Ajoute Ménage à l'écran d'accueil comme une vraie appli.</p>
       <button class="btn" id="install">Installer</button></div>` : ''}
-    ${isDemo ? '' : `<div class="card"><button class="btn ghost" id="logout">Se déconnecter</button></div>`}`;
+    ${isDemo ? '' : `<div class="card"><strong>Ajouter un autre appareil</strong>
+      <p>Ouvrez ce lien sur l'autre téléphone ou ordinateur : il contient le code du foyer. Ne le partagez qu'entre vous.</p>
+      <input readonly id="shareLink" value="${esc(shareLink())}">
+      <button class="btn ghost" id="copyLink">Copier le lien</button></div>
+      <div class="card"><button class="btn ghost" id="logout">Oublier le code sur cet appareil</button></div>`}`;
 }
 
 // ---------- Interactions ----------
 function bindView() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-me],#purge,#install,#logout,#enableNotif');
+    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
     if (!t) return;
     if (t.dataset.filter) { state.filter = t.dataset.filter; localStorage.setItem('menage-filter', state.filter); render(); }
     else if (t.dataset.done) markDone(t.dataset.done);
@@ -230,6 +217,10 @@ function bindView() {
     else if (t.id === 'install') { installPrompt.prompt(); installPrompt = null; }
     else if (t.id === 'logout') { await store.signOut(); location.reload(); }
     else if (t.id === 'enableNotif') enableNotifications();
+    else if (t.id === 'copyLink') {
+      try { await navigator.clipboard.writeText(shareLink()); toast('Lien copié'); }
+      catch (_) { $('#shareLink').select(); toast('Sélectionnez et copiez le lien'); }
+    }
   };
   if (state.tab === 'settings' && state.me) loadNotifSettings();
 }

@@ -1,17 +1,24 @@
 -- À exécuter une fois dans Supabase : SQL Editor → New query → coller → Run.
--- 1) Remplacez les deux adresses ci-dessous par celles de David et Sandrine.
+-- Pas de compte ni de connexion : l'accès est protégé par un code secret du foyer,
+-- généré ci-dessous et affiché à la fin. Gardez-le pour vous deux.
 
-create table if not exists public.menage_members (email text primary key);
-insert into public.menage_members (email) values
-  ('adresse-de-david@exemple.ch'),
-  ('adresse-de-sandrine@exemple.ch')
-on conflict do nothing;
+create table if not exists public.menage_secret (id int primary key default 1 check (id = 1), code text not null);
+insert into public.menage_secret (code)
+  values (substr(replace(gen_random_uuid()::text, '-', ''), 1, 16))
+  on conflict do nothing;
 
--- Vrai si la personne connectée fait partie du foyer.
-create or replace function public.menage_is_member() returns boolean
+-- Vrai si la requête envoie le bon code (en-tête x-menage-code).
+create or replace function public.menage_code_ok() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.menage_members where lower(email) = lower(auth.jwt() ->> 'email'));
+  select exists (
+    select 1 from public.menage_secret
+    where code = current_setting('request.headers', true)::json ->> 'x-menage-code'
+  );
 $$;
+-- Permet à l'application de vérifier un code saisi.
+create or replace function public.menage_check() returns boolean
+language sql stable security definer set search_path = public as $$ select public.menage_code_ok(); $$;
+grant execute on function public.menage_check() to anon, authenticated;
 
 create table if not exists public.menage_tasks (
   id text primary key,
@@ -29,7 +36,7 @@ create table if not exists public.menage_push (
   created_at timestamptz not null default now()
 );
 
-alter table public.menage_members enable row level security;
+alter table public.menage_secret enable row level security;
 alter table public.menage_tasks enable row level security;
 alter table public.menage_people enable row level security;
 alter table public.menage_push enable row level security;
@@ -37,11 +44,9 @@ alter table public.menage_push enable row level security;
 drop policy if exists "foyer" on public.menage_tasks;
 drop policy if exists "foyer" on public.menage_people;
 drop policy if exists "foyer" on public.menage_push;
-create policy "foyer" on public.menage_tasks for all to authenticated using (public.menage_is_member()) with check (public.menage_is_member());
-create policy "foyer" on public.menage_people for all to authenticated using (public.menage_is_member()) with check (public.menage_is_member());
-create policy "foyer" on public.menage_push for all to authenticated using (public.menage_is_member()) with check (public.menage_is_member());
+create policy "foyer" on public.menage_tasks for all to anon, authenticated using (public.menage_code_ok()) with check (public.menage_code_ok());
+create policy "foyer" on public.menage_people for all to anon, authenticated using (public.menage_code_ok()) with check (public.menage_code_ok());
+create policy "foyer" on public.menage_push for all to anon, authenticated using (public.menage_code_ok()) with check (public.menage_code_ok());
 
--- Mise à jour en direct quand l'autre personne coche une tâche.
-do $$ begin
-  alter publication supabase_realtime add table public.menage_tasks;
-exception when duplicate_object then null; end $$;
+-- Votre code secret du foyer :
+select code as "Code du foyer (à garder)" from public.menage_secret;

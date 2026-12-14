@@ -31,6 +31,11 @@ const b64ToBytes = (s) => {
 };
 const check = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
+// Code secret du foyer : donné une fois (lien ?code=… ou saisie), puis gardé sur l'appareil.
+const CODE_KEY = 'menage-code';
+export const getCode = () => localStorage.getItem(CODE_KEY) || '';
+export const shareLink = () => `${location.origin}${location.pathname}?code=${encodeURIComponent(getCode())}`;
+
 async function makeSupabaseStore() {
   // Bibliothèque Supabase 2.120.0 copiée dans le dépôt (fonctionne aussi hors ligne).
   await new Promise((res, rej) => {
@@ -38,25 +43,38 @@ async function makeSupabaseStore() {
     el.src = 'vendor/supabase.js'; el.onload = res; el.onerror = () => rej(new Error('Bibliothèque Supabase introuvable'));
     document.head.append(el);
   });
-  const { createClient } = window.supabase;
-  const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { persistSession: true, detectSessionInUrl: true } });
+  const fromUrl = new URLSearchParams(location.search).get('code');
+  if (fromUrl) {
+    localStorage.setItem(CODE_KEY, fromUrl.trim());
+    history.replaceState(null, '', location.pathname);
+  }
+  let sb;
+  const connect = () => {
+    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { 'x-menage-code': getCode() } },
+    });
+  };
+  const codeOk = async () => {
+    if (!getCode()) return false;
+    connect();
+    const { data, error } = await sb.rpc('menage_check');
+    if (error) throw new Error(error.message);
+    return data === true;
+  };
   const CACHE = 'menage-cache-tasks';
 
   return {
-    // onNeedLogin reçoit { sendCode(email), verifyCode(email, code) } et attend la connexion.
-    async init(onNeedLogin) {
-      const { data } = await sb.auth.getSession();
-      if (data.session) return data.session.user;
-      const signedIn = new Promise((res) => {
-        const { data: sub } = sb.auth.onAuthStateChange((_e, session) => { if (session) { sub.subscription.unsubscribe(); res(session.user); } });
-      });
-      onNeedLogin({
-        sendCode: async (email) => check(await sb.auth.signInWithOtp({
-          email, options: { emailRedirectTo: location.origin + location.pathname },
-        })),
-        verifyCode: async (email, token) => check(await sb.auth.verifyOtp({ email, token, type: 'email' })),
-      });
-      return signedIn;
+    // onNeedCode(tryCode) affiche la saisie du code ; tryCode(code) renvoie vrai si le code est bon.
+    async init(onNeedCode) {
+      try { if (await codeOk()) return true; }
+      catch (e) { if (getCode() && localStorage.getItem(CACHE)) return true; throw e; } // hors ligne : on continue avec le cache
+      return new Promise((resolve) => onNeedCode(async (code) => {
+        localStorage.setItem(CODE_KEY, code.trim());
+        if (await codeOk()) { resolve(true); return true; }
+        localStorage.removeItem(CODE_KEY);
+        return false;
+      }));
     },
     onTasks(cb, onError) {
       try { cb(JSON.parse(localStorage.getItem(CACHE) || '[]')); } catch (_) { /* cache illisible */ }
@@ -68,14 +86,12 @@ async function makeSupabaseStore() {
         cb(tasks);
       };
       refresh();
-      const channel = sb.channel('menage-tasks')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'menage_tasks' }, refresh)
-        .subscribe();
-      // Au retour dans l'appli, on resynchronise (la connexion temps réel peut avoir été coupée).
+      // Resynchronise au retour dans l'appli et toutes les 20 s quand elle est ouverte.
       document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
       window.addEventListener('online', refresh);
+      const timer = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
       this.refresh = refresh;
-      return () => sb.removeChannel(channel);
+      return () => clearInterval(timer);
     },
     async saveTask(t) {
       check(await sb.from('menage_tasks').upsert({ id: t.id, data: t, updated_at: new Date().toISOString() }));
@@ -102,7 +118,7 @@ async function makeSupabaseStore() {
       const json = sub.toJSON();
       check(await sb.from('menage_push').upsert({ endpoint: json.endpoint, person: personId, subscription: json }));
     },
-    async signOut() { await sb.auth.signOut(); localStorage.removeItem(CACHE); },
+    async signOut() { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE); },
   };
 }
 

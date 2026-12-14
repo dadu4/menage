@@ -7,7 +7,7 @@ Application web installable (Android et ordinateur) pour répartir les tâches m
 - Vue **Aujourd'hui**, **Planning** sur 14 jours, filtrables en *Commun* / *David* / *Sandrine*.
 - Une tâche non cochée reste **en retard** jusqu'à ce qu'elle soit faite. Bouton *Annuler* si on coche par erreur.
 - **Une notification par jour** et par personne, à l'heure choisie dans *Réglages*.
-- Données partagées en direct entre les appareils.
+- Données partagées entre les appareils, **sans compte ni connexion** : un code secret du foyer, donné une fois par appareil.
 
 Sans configuration (`public/config.js` vide), l'application tourne en **mode démo** : données gardées dans le navigateur.
 
@@ -16,38 +16,38 @@ Sans configuration (`public/config.js` vide), l'application tourne en **mode dé
 | Élément | Service (gratuit) |
 | --- | --- |
 | Site de l'application | GitHub Pages (`https://dadu4.github.io/menage/`), publié par `.github/workflows/pages.yml` |
-| Données partagées + connexion par e-mail | Supabase (tables `menage_*`, protégées : seules les adresses de `menage_members` y ont accès) |
+| Données partagées | Supabase (tables `menage_*`, accessibles seulement avec le code du foyer) |
 | Notifications | Web Push standard, envoyé par GitHub Actions toutes les 15 min (`.github/workflows/notify.yml`) |
 
 ## Configuration (une seule fois)
 
 ### 1. Supabase
 
-1. Dans votre projet Supabase : **SQL Editor → New query**, collez le contenu de [`supabase-setup.sql`](supabase-setup.sql), **remplacez les deux adresses e-mail** en haut, puis **Run**.
-2. **Authentication → URL Configuration** : *Site URL* = `https://dadu4.github.io/menage/` (et ajoutez la même adresse dans *Redirect URLs*).
-3. Facultatif, pour recevoir un code à taper en plus du lien : **Authentication → Emails → Magic Link**, ajoutez `{{ .Token }}` dans le texte du message.
-4. **Project Settings → API** (ou *API Keys*) : notez l'**URL du projet**, la clé **publique** (*anon* / *publishable*) et la clé **secrète** (*service_role* / *secret*).
+1. Dans votre projet Supabase : **SQL Editor → New query**, collez le contenu de [`supabase-setup.sql`](supabase-setup.sql), puis **Run**. Le résultat affiche le **code du foyer** : gardez-le.
+2. **Project Settings → API** (ou *API Keys*) : notez l'**URL du projet**, la clé **publique** (*anon* / *publishable*) et la clé **secrète** (*service_role* / *secret*).
 
 ### 2. GitHub
 
-1. **Settings → Pages → Source : GitHub Actions** (si ce n'est pas déjà fait).
+1. **Settings → Pages → Source : GitHub Actions**.
 2. **Settings → Secrets and variables → Actions → New repository secret** :
 
 | Nom | Contenu |
 | --- | --- |
 | `SUPABASE_URL` | URL du projet Supabase |
 | `SUPABASE_SERVICE_KEY` | Clé **secrète** Supabase (*service_role*). Ne la mettez nulle part ailleurs. |
-| `VAPID_PRIVATE_KEY` | Clé privée des notifications (déjà ajoutée) |
+| `VAPID_PRIVATE_KEY` | Clé privée des notifications (fichier fourni) |
 
 3. Dans `public/config.js`, renseignez `supabaseUrl` et `supabaseKey` (clé **publique** uniquement).
 
 ### 3. Sur chaque téléphone / ordinateur
 
-1. Ouvrez `https://dadu4.github.io/menage/` dans Chrome, connectez-vous avec votre e-mail, choisissez *David* ou *Sandrine*.
+1. Ouvrez `https://dadu4.github.io/menage/?code=VOTRE_CODE` dans Chrome (ou ouvrez l'adresse sans code et tapez-le), puis choisissez *David* ou *Sandrine*. Une fois ouverte, l'appli donne ce lien dans *Réglages → Ajouter un autre appareil*.
 2. Menu ⋮ → **Ajouter à l'écran d'accueil** (ou *Réglages → Installer*).
 3. **Réglages** → choisissez l'heure → **Activer les notifications sur cet appareil**.
 
 Test immédiat : **Actions → Notifications quotidiennes → Run workflow**, cochez *Envoyer maintenant*.
+
+Changer le code (par exemple si le lien a circulé) : dans Supabase, `update menage_secret set code = 'nouveau-code';`, puis rouvrez l'appli avec le nouveau code sur chaque appareil.
 
 ## Développement
 
