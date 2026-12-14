@@ -48,5 +48,9 @@ create policy "foyer" on public.menage_tasks for all to anon, authenticated usin
 create policy "foyer" on public.menage_people for all to anon, authenticated using (public.menage_code_ok()) with check (public.menage_code_ok());
 create policy "foyer" on public.menage_push for all to anon, authenticated using (public.menage_code_ok()) with check (public.menage_code_ok());
 
+-- Droits d'accès pour l'application (les règles « foyer » ci-dessus filtrent ensuite par code).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.menage_tasks, public.menage_people, public.menage_push to anon, authenticated;
+
 -- Votre code secret du foyer :
 select code as "Code du foyer (à garder)" from public.menage_secret;
