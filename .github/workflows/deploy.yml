@@ -1,0 +1,22 @@
+name: Déployer l'application
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Préparer la configuration
+        run: node scripts/prepare-deploy.mjs
+        env:
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
+      - name: Déployer sur Firebase
+        if: env.SKIP_DEPLOY != '1'
+        run: npx --yes firebase-tools@15 deploy --only hosting,firestore:rules --project "$PROJECT_ID" --non-interactive

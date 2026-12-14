@@ -1,0 +1,7 @@
+{
+  "name": "menage",
+  "private": true,
+  "type": "module",
+  "scripts": { "notify": "node scripts/notify.mjs", "test": "node --test" },
+  "dependencies": { "firebase-admin": "^14.6.0" }
+}

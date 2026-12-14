@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ménage</title>
+  <meta name="theme-color" content="#2f6f5e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="firebase-config.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Ménage</h1>
+    <button id="me" class="me" hidden></button>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main id="view"><p class="empty">Chargement…</p></main>
+  <button id="add" class="fab" aria-label="Ajouter une tâche" hidden>+</button>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="today" class="active"><span>✓</span>Aujourd'hui</button>
+    <button data-tab="plan"><span>▦</span>Planning</button>
+    <button data-tab="tasks"><span>☰</span>Tâches</button>
+    <button data-tab="settings"><span>⚙</span>Réglages</button>
+  </nav>
+  <dialog id="dlg"></dialog>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

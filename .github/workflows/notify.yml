@@ -1,0 +1,20 @@
+name: Notifications quotidiennes
+on:
+  schedule:
+    # Toutes les 30 minutes de 6h à 23h (heure suisse) ; GitHub peut décaler de quelques minutes.
+    - cron: '*/30 4-22 * * *'
+  workflow_dispatch:
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev
+      - run: node scripts/notify.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
