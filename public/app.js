@@ -103,7 +103,7 @@ function render() {
   me.hidden = !state.me;
   me.textContent = state.me ? personName(state.me) : '';
   $('#add').hidden = !(state.tab === 'tasks' || state.tab === 'today' || state.tab === 'plan');
-  const n = state.shopping.filter((x) => !x.done).length;
+  const n = state.shopping.filter((x) => !x.done && x.list !== 'later').length;
   $('#tabs [data-tab=shop] b').textContent = n ? n : '';
   const view = $('#view');
   if (state.tab === 'today') view.innerHTML = renderToday(today);
@@ -210,17 +210,26 @@ function renderTasks(today) {
   return html;
 }
 
+// Deux listes : « À acheter » (urgent) et « Pas pressé » (on prend quand on passe au magasin).
+const isLater = (x) => x.list === 'later';
+
 function renderShopping() {
-  const todo = state.shopping.filter((x) => !x.done);
+  const now = state.shopping.filter((x) => !x.done && !isLater(x));
+  const later = state.shopping.filter((x) => !x.done && isLater(x));
   const bought = state.shopping.filter((x) => x.done);
   const row = (x) => `<div class="item ${x.done ? 'done' : ''}">
     <button class="check ${x.done ? 'on' : ''}" data-buy="${x.id}" aria-label="Acheté">${x.done ? '✓' : ''}</button>
     <div class="main"><div class="title">${esc(x.name)}</div>${x.addedBy ? `<div class="sub">ajouté par ${esc(personName(x.addedBy))}</div>` : ''}</div>
+    ${x.done ? '' : `<button class="move" data-move="${x.id}">${isLater(x) ? '↑ Urgent' : '↓ Plus tard'}</button>`}
     <button class="link" data-unshop="${x.id}" aria-label="Supprimer">✕</button></div>`;
-  return `<form class="shop-add" id="shopForm"><input id="shopName" maxlength="60" placeholder="Ex. produit WC, lessive…" autocomplete="off">
-      <button class="btn">Ajouter</button></form>
+  return `<form class="shop-add" id="shopForm"><input id="shopName" maxlength="60" placeholder="Ex. produit WC, éponges…" autocomplete="off">
+      <button class="btn">Ajouter</button>
+      <div class="seg" id="shopList"><button type="button" data-v="now" class="${state.shopList !== 'later' ? 'on' : ''}">À acheter</button>
+        <button type="button" data-v="later" class="${state.shopList === 'later' ? 'on' : ''}">Pas pressé</button></div></form>
     <h2>À acheter</h2>
-    <div class="list">${todo.length ? todo.map(row).join('') : '<p class="empty small">Rien ne manque</p>'}</div>
+    <div class="list">${now.length ? now.map(row).join('') : '<p class="empty small">Rien d\'urgent</p>'}</div>
+    <h2>Pas pressé <small>· à prendre au prochain passage</small></h2>
+    <div class="list">${later.length ? later.map(row).join('') : '<p class="empty small">Rien pour l\'instant</p>'}</div>
     ${bought.length ? `<h2>Acheté</h2><div class="list">${bought.map(row).join('')}</div>
       <p style="text-align:center"><button class="link" id="clearShop">Vider les articles achetés</button></p>` : ''}`;
 }
@@ -248,7 +257,7 @@ function renderSettings() {
 function bindView() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-act],[data-buy],[data-unshop],#clearShop,[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
+    const t = e.target.closest('[data-filter],[data-done],[data-undo],[data-edit],[data-act],[data-buy],[data-unshop],[data-move],#clearShop,[data-me],#purge,#install,#logout,#enableNotif,#copyLink');
     if (!t) return;
     if (t.dataset.filter) { state.filter = t.dataset.filter; localStorage.setItem('menage-filter', state.filter); render(); }
     else if (t.dataset.done) markDone(t.dataset.done);
@@ -260,6 +269,10 @@ function bindView() {
       if (x) await store.saveTask({ ...x, done: !x.done });
     }
     else if (t.dataset.unshop) await store.deleteTask(t.dataset.unshop);
+    else if (t.dataset.move) {
+      const x = state.shopping.find((i) => i.id === t.dataset.move);
+      if (x) await store.saveTask({ ...x, list: isLater(x) ? 'now' : 'later' });
+    }
     else if (t.id === 'clearShop') { for (const x of state.shopping.filter((i) => i.done)) await store.deleteTask(x.id); }
     else if (t.dataset.me) setMe(t.dataset.me);
     else if (t.id === 'purge') { for (const x of state.tasks.filter((x) => x.done)) await store.deleteTask(x.id); }
@@ -273,11 +286,18 @@ function bindView() {
   };
   if (state.tab === 'settings' && state.me) loadNotifSettings();
   const shop = $('#shopForm');
+  const shopList = $('#shopList');
+  if (shopList) shopList.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.shopList = b.dataset.v;
+    shopList.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#shopName').focus();
+  };
   if (shop) shop.onsubmit = async (e) => {
     e.preventDefault();
     const name = $('#shopName').value.trim();
     if (!name) return;
-    await store.saveTask({ id: crypto.randomUUID(), kind: 'shopping', name, addedBy: state.me || '', done: false, createdAt: new Date().toISOString() });
+    await store.saveTask({ id: crypto.randomUUID(), kind: 'shopping', name, list: state.shopList === 'later' ? 'later' : 'now', addedBy: state.me || '', done: false, createdAt: new Date().toISOString() });
     $('#shopName') && $('#shopName').focus();
   };
 }
