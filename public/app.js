@@ -23,7 +23,15 @@ let installPrompt;
 // ---------- Démarrage ----------
 async function start() {
   if ('serviceWorker' in navigator) {
-    swReg = await navigator.serviceWorker.register('sw.js').catch(() => null);
+    swReg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => null);
+    // Nouvelle version publiée : le nouveau service worker prend la main, on recharge l'appli une fois.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloading) { reloading = true; location.reload(); }
+    });
+    // Vérifie s'il existe une nouvelle version à chaque retour dans l'appli.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
   }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (state.tab === 'settings') render(); });
 

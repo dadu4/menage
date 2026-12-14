@@ -1,5 +1,6 @@
 // Service worker : fonctionnement hors ligne + affichage des notifications push.
-const CACHE = 'menage-v4';
+// __VERSION__ est remplacé par l'identifiant du commit à chaque publication : chaque version change le service worker.
+const CACHE = 'menage-__VERSION__';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'schedule.js', 'store.js', 'config.js',
   'manifest.webmanifest', 'vendor/supabase.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -14,7 +15,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((res) => {
+  // cache: 'no-cache' revalide auprès du serveur au lieu de réutiliser le cache HTTP (10 min sur GitHub Pages).
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
     const copy = res.clone();
     caches.open(CACHE).then((c) => c.put(e.request, copy));
     return res;
